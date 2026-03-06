@@ -11,8 +11,21 @@ describe("parseCommand", () => {
     });
   });
 
+  it("parses reviewer repository commands", () => {
+    expect(parseCommand("/merge 42 codex/reviewer-flow")).toEqual({
+      name: "merge",
+      args: ["42", "codex/reviewer-flow"],
+      raw: "/merge 42 codex/reviewer-flow"
+    });
+
+    expect(parseCommand("/cleanup codex/reviewer-flow")).toEqual({
+      name: "cleanup",
+      args: ["codex/reviewer-flow"],
+      raw: "/cleanup codex/reviewer-flow"
+    });
+  });
+
   it("returns null for normal messages", () => {
     expect(parseCommand("hello team")).toBeNull();
   });
 });
-

@@ -2,6 +2,7 @@ import { ApprovalStatus, MessageKind, ParticipantRole, RunStatus, TodoStatus } f
 
 import { parseCommand } from "@/lib/commands/parser";
 import { prisma } from "@/lib/db/prisma";
+import { cleanupBranch, mergePullRequest } from "@/lib/reviewer/repo-actions";
 
 type CommandContext = {
   projectSlug: string;
@@ -27,6 +28,9 @@ async function getProjectRoom(projectSlug: string) {
   const project = await prisma.project.findUnique({
     where: { slug: projectSlug },
     include: {
+      workspaces: {
+        orderBy: [{ createdAt: "asc" }]
+      },
       rooms: {
         include: {
           participants: true
@@ -76,6 +80,19 @@ async function createMessage(params: {
   return prisma.message.create({
     data: params
   });
+}
+
+function parsePositiveInteger(value: string | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  const number = Number(value);
+  if (!Number.isInteger(number) || number <= 0) {
+    return null;
+  }
+
+  return number;
 }
 
 function renderPickupSummary(input: {
@@ -201,8 +218,7 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
         await prisma.run.update({
           where: { id: latestRun.id },
           data: {
-            status:
-              latestRun.status === RunStatus.failed ? RunStatus.blocked : RunStatus.needs_review,
+            status: latestRun.status === RunStatus.failed ? RunStatus.blocked : RunStatus.needs_review,
             summary
           }
         });
@@ -216,7 +232,7 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
           todoItemId: latestRun?.todoItemId,
           reviewerParticipantId: reviewer?.id,
           summary,
-          nextActions: "Reviewer should inspect the latest run and approve or request changes."
+          nextActions: "Reviewer should inspect the latest run, approve or request changes, then merge and clean up the branch when ready."
         }
       });
 
@@ -231,6 +247,97 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
       });
 
       return { ok: true, message: "Handoff recorded and approval requested." };
+    }
+
+    case "merge": {
+      const prNumber = parsePositiveInteger(parsed.args[0]);
+      if (!prNumber) {
+        return { ok: false, message: "Usage: /merge <pr-number> [branch-name]." };
+      }
+
+      const latestApproval = project.approvals[0] ?? null;
+      if (!latestApproval || latestApproval.status !== ApprovalStatus.approved) {
+        return {
+          ok: false,
+          message: "Merge requires the latest approval request to be approved first."
+        };
+      }
+
+      const workspace = project.workspaces[0] ?? null;
+      if (!workspace?.repoPath) {
+        return { ok: false, message: "Workspace repository path is not configured." };
+      }
+
+      try {
+        const outcome = await mergePullRequest({
+          repoPath: workspace.repoPath,
+          prNumber,
+          branchName: parsed.args[1]
+        });
+
+        await createMessage({
+          projectId: project.id,
+          roomId: room.id,
+          kind: MessageKind.system,
+          content: outcome.summary,
+          userId: actor.id
+        });
+
+        return { ok: true, message: outcome.summary };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Merge failed.";
+
+        await createMessage({
+          projectId: project.id,
+          roomId: room.id,
+          kind: MessageKind.system,
+          content: `Merge failed: ${message}`,
+          userId: actor.id
+        });
+
+        return { ok: false, message };
+      }
+    }
+
+    case "cleanup": {
+      const branchName = parsed.args[0]?.trim();
+      if (!branchName) {
+        return { ok: false, message: "Usage: /cleanup <branch-name>." };
+      }
+
+      const workspace = project.workspaces[0] ?? null;
+      if (!workspace?.repoPath) {
+        return { ok: false, message: "Workspace repository path is not configured." };
+      }
+
+      try {
+        const outcome = await cleanupBranch({
+          repoPath: workspace.repoPath,
+          branchName
+        });
+
+        await createMessage({
+          projectId: project.id,
+          roomId: room.id,
+          kind: MessageKind.system,
+          content: outcome.summary,
+          userId: actor.id
+        });
+
+        return { ok: true, message: outcome.summary };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Cleanup failed.";
+
+        await createMessage({
+          projectId: project.id,
+          roomId: room.id,
+          kind: MessageKind.system,
+          content: `Cleanup failed: ${message}`,
+          userId: actor.id
+        });
+
+        return { ok: false, message };
+      }
     }
 
     case "approve":
@@ -294,4 +401,3 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
       return { ok: false, message: `Unsupported command '/${parsed.name}'.` };
   }
 }
-

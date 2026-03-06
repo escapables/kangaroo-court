@@ -42,7 +42,7 @@ export function RoomClient({
       const response = await fetch(`/api/projects/${projectSlug}/${isCommand ? "commands" : "messages"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isCommand ? { text: value } : { text: value })
+        body: JSON.stringify({ text: value })
       });
       return readJson(response);
     },
@@ -132,7 +132,7 @@ export function RoomClient({
             <div className="meta">Signed in as {currentUserEmail}</div>
           </div>
           <p className="meta">
-            Commands: `/pickup`, `/receive coding_agent 1`, `/handoff`, `/approve`, `/changes`
+            Commands: `/pickup`, `/receive coding_agent 1`, `/handoff`, `/approve`, `/changes`, `/merge 123 branch-name`, `/cleanup branch-name`
           </p>
         </div>
         <div className="timeline">
@@ -147,8 +147,8 @@ export function RoomClient({
               <div style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{message.content}</div>
               <div className="meta" style={{ marginTop: 8 }}>
                 {message.kind}
-                {message.run ? ` • run ${message.run.status}` : ""}
-                {message.approvalRequest ? ` • approval ${message.approvalRequest.status}` : ""}
+                {message.run ? ` | run ${message.run.status}` : ""}
+                {message.approvalRequest ? ` | approval ${message.approvalRequest.status}` : ""}
               </div>
             </article>
           ))}
@@ -229,6 +229,18 @@ export function RoomClient({
           </div>
         </div>
         <div>
+          <p className="section-title">Reviewer Repo Actions</p>
+          <div className="timeline-item">
+            <div className="meta">Repository: {snapshot.workspace?.repoPath ?? "Not configured"}</div>
+            <div className="meta" style={{ marginTop: 8 }}>
+              Use `/merge 123 branch-name` after approval to merge a pull request and prune its branch.
+            </div>
+            <div className="meta" style={{ marginTop: 8 }}>
+              Use `/cleanup branch-name` to remove an already merged branch from the workspace and remote.
+            </div>
+          </div>
+        </div>
+        <div>
           <p className="section-title">Recent Runs</p>
           <div className="stack">
             {snapshot.room?.runs.map((run) => (
@@ -249,4 +261,3 @@ export function RoomClient({
     </div>
   );
 }
-

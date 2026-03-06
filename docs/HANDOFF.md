@@ -12,46 +12,40 @@ read_when:
 
 - Date: 2026-03-06
 - Branch: `main`
-- Focus: repo governance polish, templates, and workflow doc freshness
+- Focus: add reviewer-controlled PR merge and branch cleanup abilities to the room workflow
 
 ## Completed
 
-- Scaffolded the Next.js app, Prisma schema, Auth.js setup, worker, scripts, tests, and template-derived docs
-- Wired Prisma 7 runtime to the `@prisma/adapter-libsql` adapter
-- Replaced the broken Prisma migrate bootstrap with a working `db:migrate` script that diffs the Prisma schema and applies SQL through `@libsql/client`
-- Verified the command flow for `/pickup`, `/receive`, and `/handoff`
-- Verified the dry-run worker path writes logs and artifacts to the database
-- Reset the local SQLite file and reran migrate plus seed so the workspace is back to a clean baseline
-- Connected the repo to GitHub at `escapables/kangaroo-court`
-- Added GitHub Actions CI, a README status badge, branch protection on `main`, and PR/issue templates under `.github`
-- Refreshed `docs/PRIMARY_TODO.md`, `docs/TODO.md`, and `docs/HANDOFF.md` to match the current repo state
+- Added a repository-action service that runs local `gh` and `git` commands against the configured workspace repo path
+- Added reviewer slash commands `/merge <pr-number> [branch-name]` and `/cleanup <branch-name>`
+- Updated handoff messaging so reviewer next actions explicitly mention merge and cleanup when work is ready
+- Updated the room UI to surface reviewer repo actions alongside approvals
+- Added unit tests for reviewer repo actions plus command parser coverage for the new commands
+- Refreshed README, architecture, roadmap, TODO, and workflow docs to reflect reviewer merge/cleanup support
 
 ## Verification Run
 
-- `npm run docs:validate` - pass
-- Prior verified checks remain green from scaffold completion: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run db:migrate`, `npm run db:seed`, `npm run build`
-- GitHub Actions `CI` workflow passed on `main`
-- Branch protection on `main` now requires the `ci` check plus one approving review
+- `npm run check` - pass
 
 ## Open Risks / Blockers
 
+- Reviewer repo actions depend on `git` and `gh` being available to the app runtime or provided through `GIT_CLI_PATH` and `GH_CLI_PATH`
+- Merge execution still relies on the target pull request already satisfying GitHub branch protection requirements
 - Playwright end-to-end coverage has not been run yet
 - Real Codex and Claude CLI adapters are still roadmap work; only dry-run execution is implemented
-- The PR and issue templates are intentionally lightweight and may need tightening once the team settles on its review norms
 
 ## Current Local State
 
-- Database summary after reset: `1` project, `1` room, `3` participants, `2` open TODOs, `5` milestones, `1` seed system message
-- `Run` and `ApprovalRequest` tables are empty after reseeding
-- `TodoItem #1` and `TodoItem #2` are both `open`
-- GitHub repo visibility is `public`, `main` tracks `origin/main`, and the working tree should only contain this template/docs update until committed
+- Database summary remains the clean seeded baseline unless new commands are run manually: `1` project, `1` room, `3` participants, `2` open TODOs, `5` milestones, `1` seed system message
+- `Run` and `ApprovalRequest` tables are empty after the last reset
+- GitHub repo visibility is `public`, `main` tracks `origin/main`, and branch protection requires PRs plus the `ci` check
 
 ## Next Actions
 
-- Focus on the v0.2 tasks in `docs/TODO.md`: reviewer flow polish and task/run visibility
+- Tighten the approval UI so merge and cleanup actions are more directly tied to specific approval cards instead of only slash commands
 - Add higher-signal tests around approval UX and room state presentation before expanding live agent support
-- Decide later whether issue templates should map more explicitly to roadmap versions or active TODO numbers
+- Decide whether reviewer repo actions should support merge strategies beyond the current default merge-commit path
 
 ## Approval Request
 
-- None pending for the scaffold itself; the remaining work is roadmap progression, not scaffold recovery
+- None pending for this implementation pass; next work is incremental v0.2 polish

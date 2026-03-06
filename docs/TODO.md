@@ -8,10 +8,10 @@ read_when:
 # TODO
 
 ### 1. Reviewer Flow Polish
-Task: Tighten the reviewer experience so approvals and change requests expose clear next actions in both the UI and the timeline.
+Task: Tighten the reviewer experience so approvals, merge steps, and change requests expose clear next actions in both the UI and the timeline.
 Scope:
 - Surface pending approval context and resolution notes more clearly in the room sidebar
-- Make reviewer actions easier to scan without reading raw message history
+- Tie reviewer repo actions more tightly to approval state in the UI
 - Add targeted tests around approval reopen and resolution behavior
 Done when:
 - A reviewer can inspect the latest handoff, approve or request changes, and see the resulting task state immediately
