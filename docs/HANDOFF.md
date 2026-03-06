@@ -11,41 +11,33 @@ read_when:
 ## Session
 
 - Date: 2026-03-06
-- Branch: `main`
-- Focus: add reviewer-controlled PR merge and branch cleanup abilities to the room workflow
+- Branch: `codex/cross-platform-audit`
+- Focus: reviewer docs pass for operator UX recommendations only; no runtime changes
 
 ## Completed
 
-- Added a repository-action service that runs local `gh` and `git` commands against the configured workspace repo path
-- Added reviewer slash commands `/merge <pr-number> [branch-name]` and `/cleanup <branch-name>`
-- Updated handoff messaging so reviewer next actions explicitly mention merge and cleanup when work is ready
-- Updated the room UI to surface reviewer repo actions alongside approvals
-- Added unit tests for reviewer repo actions plus command parser coverage for the new commands
-- Refreshed README, architecture, roadmap, TODO, and workflow docs to reflect reviewer merge/cleanup support
+- Reviewed the current room shell and CSS against the requested operator UX changes
+- Confirmed the current timeline styles are keyed only by message kind, not by actor identity, so chat participants do not yet read like distinct chat voices
+- Confirmed the composer still requires clicking `Send`; `Enter` handling is not implemented yet
+- Confirmed the layout stacks all three columns below `1100px` instead of prioritizing chat with collapsible sidebars
+- Added the requested operator UX items to the `v0.4 Operator UX` milestone in `PRIMARY_TODO.md`
 
 ## Verification Run
 
-- `npm run check` - pass
+- docs-only review; no runtime commands were run for this pass
 
 ## Open Risks / Blockers
 
-- Reviewer repo actions depend on `git` and `gh` being available to the app runtime or provided through `GIT_CLI_PATH` and `GH_CLI_PATH`
-- Merge execution still relies on the target pull request already satisfying GitHub branch protection requirements
-- Playwright end-to-end coverage has not been run yet
-- Real Codex and Claude CLI adapters are still roadmap work; only dry-run execution is implemented
-
-## Current Local State
-
-- Database summary remains the clean seeded baseline unless new commands are run manually: `1` project, `1` room, `3` participants, `2` open TODOs, `5` milestones, `1` seed system message
-- `Run` and `ApprovalRequest` tables are empty after the last reset
-- GitHub repo visibility is `public`, `main` tracks `origin/main`, and branch protection requires PRs plus the `ci` check
+- The working tree already contains unrelated in-progress auth and cross-platform changes from the earlier session
+- The room shell currently uses one generic card style for most timeline items, so adding actor color identity will need a small message view-model and CSS pass rather than a one-line theme tweak
+- Sidebar overflow and responsive collapse should be solved together to avoid fixing desktop containment while leaving small-window behavior broken
 
 ## Next Actions
 
-- Tighten the approval UI so merge and cleanup actions are more directly tied to specific approval cards instead of only slash commands
-- Add higher-signal tests around approval UX and room state presentation before expanding live agent support
-- Decide whether reviewer repo actions should support merge strategies beyond the current default merge-commit path
+- When v0.4 work starts, implement actor-colored chat bubbles, `Enter` submit with `Shift+Enter` newline, and sidebar containment in the same room-shell pass
+- Follow that with collapsible left/right sidebars for narrow viewports so chat remains primary
+- Keep these items out of the active `TODO.md` queue until the current v0.2 work is ready to move forward
 
 ## Approval Request
 
-- None pending for this implementation pass; next work is incremental v0.2 polish
+- Reviewer recommendation only: accept the new `v0.4 Operator UX` roadmap items as queued future work

@@ -10,24 +10,33 @@ read_when:
 
 ## Setup
 
-1. Install Node.js and Git.
-2. Install dependencies:
+1. Install Node.js 22 or newer and Git.
+2. Install GitHub CLI if you want to use in-app reviewer merge and cleanup commands.
+3. Install dependencies:
 
-```powershell
+```sh
 npm install
 ```
 
-3. Create `.env` from `.env.example` and update the workspace paths.
-4. Run database setup:
+4. Create `.env` from `.env.example` with your shell's copy command.
 
-```powershell
+```sh
+cp .env.example .env
+```
+
+PowerShell equivalent: `Copy-Item .env.example .env`
+
+5. Leave `WORKSPACE_ROOT` and `DEFAULT_REPO_PATH` blank to use the current checkout defaults, or set explicit absolute paths.
+6. Run database setup:
+
+```sh
 npm run db:migrate
 npm run db:seed
 ```
 
 ## Local Quality Gates
 
-```powershell
+```sh
 npm run docs:validate
 npm run lint
 npm run typecheck
@@ -36,7 +45,7 @@ npm run test
 
 Run Playwright before UI-heavy changes:
 
-```powershell
+```sh
 npm run test:e2e
 ```
 
@@ -46,6 +55,7 @@ npm run test:e2e
 - Keep commits scoped and reviewable.
 - Update docs when behavior or workflow changes.
 - Respect the template-derived reviewer/coder boundary.
+- Prefer cross-platform npm and Node entrypoints over shell-specific automation.
 
 ## Commands
 
