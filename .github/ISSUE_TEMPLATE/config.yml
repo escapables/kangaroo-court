@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Workflow docs
+    url: https://github.com/escapables/kangaroo-court/tree/main/docs
+    about: Check the roadmap, active TODOs, and handoff docs before opening a new issue.
