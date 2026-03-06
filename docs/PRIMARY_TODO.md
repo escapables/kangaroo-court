@@ -1,0 +1,44 @@
+---
+summary: "Implementation roadmap organized by version milestone."
+read_when:
+  - Starting implementation of a new subsystem.
+  - Checking roadmap priority.
+  - Reviewing milestone progress.
+---
+
+# Roadmap
+
+## DONE v0.1 Initial Scaffold
+
+| What | Result | Coding tips |
+|------|--------|-------------|
+| App shell, auth, schema, seed data, docs scaffold, worker skeleton | One project boots locally with a room, participants, roadmap, and task state | Keep adapters dry-run first and prefer small modules. |
+| Workflow command plumbing and room UI | `/pickup`, `/receive`, `/handoff`, `/approve`, and `/changes` change durable state and render in the timeline | Persist every workflow transition as a message. |
+
+## NOT DONE v0.2 Core Workflow
+
+| What | Result | Coding tips |
+|------|--------|-------------|
+| Approval flow and reviewer responses | Reviewer can approve or request changes with concrete next actions | Reopen TODOs on denial. |
+| Richer task sidebar and run summaries | Users can inspect active work and recent verification without reading raw DB state | Prefer derived view models over UI-side joins. |
+
+## NOT DONE v0.3 Local Automation
+
+| What | Result | Coding tips |
+|------|--------|-------------|
+| Real Codex and Claude CLI adapters | Worker can run configured local agents instead of dry-run mode | Hide live-run behind env flags. |
+| Artifact and blocked-run capture | Runs persist logs, artifacts, and actionable failure summaries | Keep artifact storage interface small. |
+
+## NOT DONE v0.4 Operator UX
+
+| What | Result | Coding tips |
+|------|--------|-------------|
+| Timeline filtering, search, and better log viewer | Operators can follow runs without reading noisy message streams | Keep default room view compact. |
+| Settings hardening | Workspace and agent settings are validated and explain failures clearly | Validate paths before saving. |
+
+## NOT DONE v0.5 Multi-Agent Coordination
+
+| What | Result | Coding tips |
+|------|--------|-------------|
+| Custom agent participants and richer routing | Rooms support more than reviewer/coder defaults | Keep role model extensible. |
+| Multi-room support | Separate initiatives can run without timeline collisions | Reuse project-level schema. |

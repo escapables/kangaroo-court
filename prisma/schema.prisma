@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum ParticipantRole {
+  human
+  reviewer_agent
+  coding_agent
+  custom_agent
+}
+
+enum MilestoneStatus {
+  NOT_DONE
+  DONE
+}
+
+enum TodoStatus {
+  open
+  in_progress
+  done
+}
+
+enum MessageKind {
+  user
+  agent
+  system
+  command
+  log
+  approval
+}
+
+enum RunStatus {
+  queued
+  running
+  blocked
+  needs_review
+  completed
+  failed
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  changes_requested
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  messages     Message[]
+  participants Participant[]
+}
+
+model Project {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  name        String
+  description String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  workspaces  Workspace[]
+  rooms       Room[]
+  milestones  Milestone[]
+  todoItems   TodoItem[]
+  messages    Message[]
+  runs        Run[]
+  approvals   ApprovalRequest[]
+  artifacts   Artifact[]
+}
+
+model Workspace {
+  id              String   @id @default(cuid())
+  projectId       String
+  name            String
+  rootPath        String
+  repoPath        String
+  codexCliPath    String?
+  claudeCliPath   String?
+  dryRunMode      Boolean  @default(true)
+  liveRunsEnabled Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, name])
+}
+
+model Room {
+  id           String            @id @default(cuid())
+  projectId    String
+  slug         String
+  name         String
+  description  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  project      Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  participants Participant[]
+  messages     Message[]
+  runs         Run[]
+  approvals    ApprovalRequest[]
+
+  @@unique([projectId, slug])
+}
+
+model Participant {
+  id                String            @id @default(cuid())
+  roomId            String
+  userId            String?
+  role              ParticipantRole
+  commandName       String
+  displayName       String
+  enabled           Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  room              Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages          Message[]
+  runs              Run[]
+  assignedApprovals ApprovalRequest[] @relation("ApprovalReviewer")
+
+  @@unique([roomId, commandName])
+}
+
+model Milestone {
+  id         String          @id @default(cuid())
+  projectId  String
+  version    String
+  title      String
+  status     MilestoneStatus @default(NOT_DONE)
+  result     String
+  codingTips String
+  sortOrder  Int
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  todoItems  TodoItem[]
+
+  @@unique([projectId, version])
+}
+
+model TodoItem {
+  id          String      @id @default(cuid())
+  projectId   String
+  milestoneId String?
+  number      Int
+  title       String
+  task        String
+  scope       String
+  doneWhen    String
+  status      TodoStatus  @default(open)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone   Milestone?  @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  runs        Run[]
+  approvals   ApprovalRequest[]
+
+  @@unique([projectId, number])
+}
+
+model Run {
+  id            String      @id @default(cuid())
+  projectId     String
+  roomId        String
+  participantId String
+  todoItemId    String?
+  status        RunStatus   @default(queued)
+  prompt        String
+  summary       String?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  room          Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  todoItem      TodoItem?   @relation(fields: [todoItemId], references: [id], onDelete: SetNull)
+  messages      Message[]
+  approvals     ApprovalRequest[]
+  artifacts     Artifact[]
+}
+
+model ApprovalRequest {
+  id                  String            @id @default(cuid())
+  projectId           String
+  roomId              String
+  runId               String?
+  todoItemId          String?
+  reviewerParticipantId String?
+  status              ApprovalStatus    @default(pending)
+  summary             String
+  nextActions         String
+  resolutionNote      String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  resolvedAt          DateTime?
+  project             Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  room                Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  run                 Run?              @relation(fields: [runId], references: [id], onDelete: SetNull)
+  todoItem            TodoItem?         @relation(fields: [todoItemId], references: [id], onDelete: SetNull)
+  reviewerParticipant Participant?      @relation("ApprovalReviewer", fields: [reviewerParticipantId], references: [id], onDelete: SetNull)
+  messages            Message[]
+
+  @@index([projectId, status])
+}
+
+model Artifact {
+  id        String   @id @default(cuid())
+  projectId String
+  runId     String
+  label     String
+  kind      String
+  value     String
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  projectId         String
+  roomId            String
+  userId            String?
+  participantId     String?
+  runId             String?
+  approvalRequestId String?
+  kind              MessageKind
+  content           String
+  createdAt         DateTime         @default(now())
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  room              Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user              User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  participant       Participant?     @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  run               Run?             @relation(fields: [runId], references: [id], onDelete: SetNull)
+  approvalRequest   ApprovalRequest? @relation(fields: [approvalRequestId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+}
+

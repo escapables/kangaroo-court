@@ -1,0 +1,297 @@
+import { ApprovalStatus, MessageKind, ParticipantRole, RunStatus, TodoStatus } from "@prisma/client";
+
+import { parseCommand } from "@/lib/commands/parser";
+import { prisma } from "@/lib/db/prisma";
+
+type CommandContext = {
+  projectSlug: string;
+  text: string;
+  actorEmail: string;
+  actorName?: string | null;
+};
+
+type CommandResult = {
+  ok: boolean;
+  message: string;
+};
+
+async function ensureUser(email: string, name?: string | null) {
+  return prisma.user.upsert({
+    where: { email },
+    update: { name: name ?? email },
+    create: { email, name: name ?? email }
+  });
+}
+
+async function getProjectRoom(projectSlug: string) {
+  const project = await prisma.project.findUnique({
+    where: { slug: projectSlug },
+    include: {
+      rooms: {
+        include: {
+          participants: true
+        }
+      },
+      milestones: {
+        orderBy: [{ sortOrder: "asc" }]
+      },
+      todoItems: {
+        orderBy: [{ number: "asc" }]
+      },
+      approvals: {
+        orderBy: [{ createdAt: "desc" }],
+        take: 10
+      },
+      runs: {
+        orderBy: [{ createdAt: "desc" }],
+        take: 10,
+        include: {
+          todoItem: true,
+          participant: true
+        }
+      }
+    }
+  });
+
+  if (!project || project.rooms.length === 0) {
+    throw new Error("Project room not found.");
+  }
+
+  return {
+    project,
+    room: project.rooms[0]
+  };
+}
+
+async function createMessage(params: {
+  projectId: string;
+  roomId: string;
+  kind: MessageKind;
+  content: string;
+  userId?: string;
+  participantId?: string;
+  runId?: string;
+  approvalRequestId?: string;
+}) {
+  return prisma.message.create({
+    data: params
+  });
+}
+
+function renderPickupSummary(input: {
+  milestone?: { version: string; title: string } | null;
+  todos: Array<{ number: number; title: string; status: TodoStatus }>;
+  approvals: Array<{ status: ApprovalStatus }>;
+  runs: Array<{ status: RunStatus }>;
+}) {
+  const milestone = input.milestone
+    ? `Current milestone: ${input.milestone.version} ${input.milestone.title}.`
+    : "No milestone is configured yet.";
+  const todoSummary =
+    input.todos.length > 0
+      ? `Active TODOs: ${input.todos.map((todo) => `#${todo.number} ${todo.title} (${todo.status})`).join(", ")}.`
+      : "No active TODOs.";
+  const approvalSummary = `Pending approvals: ${input.approvals.filter((item) => item.status === ApprovalStatus.pending).length}.`;
+  const runSummary = `Recent runs: ${input.runs.map((run) => run.status).join(", ") || "none"}.`;
+
+  return [milestone, todoSummary, approvalSummary, runSummary].join(" ");
+}
+
+export async function executeCommand(context: CommandContext): Promise<CommandResult> {
+  const parsed = parseCommand(context.text);
+  if (!parsed) {
+    return {
+      ok: false,
+      message: "Input is not a slash command."
+    };
+  }
+
+  const actor = await ensureUser(context.actorEmail.toLowerCase(), context.actorName);
+  const { project, room } = await getProjectRoom(context.projectSlug);
+
+  await createMessage({
+    projectId: project.id,
+    roomId: room.id,
+    kind: MessageKind.command,
+    content: parsed.raw,
+    userId: actor.id
+  });
+
+  switch (parsed.name) {
+    case "pickup": {
+      const summary = renderPickupSummary({
+        milestone: project.milestones[0] ?? null,
+        todos: project.todoItems.filter((todo) => todo.status !== TodoStatus.done),
+        approvals: project.approvals,
+        runs: project.runs
+      });
+
+      await createMessage({
+        projectId: project.id,
+        roomId: room.id,
+        kind: MessageKind.system,
+        content: summary,
+        userId: actor.id
+      });
+
+      return { ok: true, message: summary };
+    }
+
+    case "receive": {
+      const roleArg = parsed.args[0]?.toLowerCase();
+      const todoNumber = parsed.args[1] ? Number(parsed.args[1]) : null;
+      const participant = room.participants.find((item) => item.commandName === roleArg);
+
+      if (!participant) {
+        return { ok: false, message: `Unknown participant '${roleArg ?? ""}'.` };
+      }
+
+      let todo = null;
+      if (todoNumber !== null && Number.isFinite(todoNumber)) {
+        todo = project.todoItems.find((item) => item.number === todoNumber) ?? null;
+        if (!todo) {
+          return { ok: false, message: `TODO #${todoNumber} was not found.` };
+        }
+        if (todo.status === TodoStatus.done) {
+          return { ok: false, message: `TODO #${todoNumber} is already done.` };
+        }
+      }
+
+      if (todo) {
+        await prisma.todoItem.update({
+          where: { id: todo.id },
+          data: { status: TodoStatus.in_progress }
+        });
+      }
+
+      const run = await prisma.run.create({
+        data: {
+          projectId: project.id,
+          roomId: room.id,
+          participantId: participant.id,
+          todoItemId: todo?.id,
+          prompt: todo
+            ? `Work TODO #${todo.number}: ${todo.title}. ${todo.task}`
+            : `Pick up the next relevant task in ${room.name}.`,
+          status: RunStatus.queued
+        }
+      });
+
+      const summary = `Queued ${participant.displayName}${todo ? ` for TODO #${todo.number}` : ""}.`;
+
+      await createMessage({
+        projectId: project.id,
+        roomId: room.id,
+        kind: MessageKind.system,
+        content: summary,
+        userId: actor.id,
+        participantId: participant.id,
+        runId: run.id
+      });
+
+      return { ok: true, message: summary };
+    }
+
+    case "handoff": {
+      const latestRun = project.runs[0] ?? null;
+      const reviewer = room.participants.find((item) => item.role === ParticipantRole.reviewer_agent) ?? null;
+      const summary = parsed.args.join(" ") || "Implementation pass complete and ready for review.";
+
+      if (latestRun) {
+        await prisma.run.update({
+          where: { id: latestRun.id },
+          data: {
+            status:
+              latestRun.status === RunStatus.failed ? RunStatus.blocked : RunStatus.needs_review,
+            summary
+          }
+        });
+      }
+
+      const approval = await prisma.approvalRequest.create({
+        data: {
+          projectId: project.id,
+          roomId: room.id,
+          runId: latestRun?.id,
+          todoItemId: latestRun?.todoItemId,
+          reviewerParticipantId: reviewer?.id,
+          summary,
+          nextActions: "Reviewer should inspect the latest run and approve or request changes."
+        }
+      });
+
+      await createMessage({
+        projectId: project.id,
+        roomId: room.id,
+        kind: MessageKind.approval,
+        content: `Approval requested: ${summary}`,
+        userId: actor.id,
+        approvalRequestId: approval.id,
+        runId: latestRun?.id
+      });
+
+      return { ok: true, message: "Handoff recorded and approval requested." };
+    }
+
+    case "approve":
+    case "changes": {
+      const action = parsed.name;
+      const candidateId = parsed.args[0];
+      const note = parsed.args.length > 1 ? parsed.args.slice(1).join(" ") : parsed.args.join(" ");
+      const approval = candidateId
+        ? await prisma.approvalRequest.findUnique({ where: { id: candidateId } })
+        : await prisma.approvalRequest.findFirst({
+            where: { projectId: project.id, status: ApprovalStatus.pending },
+            orderBy: { createdAt: "desc" }
+          });
+
+      if (!approval) {
+        return { ok: false, message: "No pending approval request found." };
+      }
+
+      const approved = action === "approve";
+      await prisma.approvalRequest.update({
+        where: { id: approval.id },
+        data: {
+          status: approved ? ApprovalStatus.approved : ApprovalStatus.changes_requested,
+          resolutionNote: note || null,
+          resolvedAt: new Date()
+        }
+      });
+
+      if (approval.runId) {
+        await prisma.run.update({
+          where: { id: approval.runId },
+          data: { status: approved ? RunStatus.completed : RunStatus.blocked }
+        });
+      }
+
+      if (approval.todoItemId) {
+        await prisma.todoItem.update({
+          where: { id: approval.todoItemId },
+          data: { status: approved ? TodoStatus.done : TodoStatus.open }
+        });
+      }
+
+      await createMessage({
+        projectId: project.id,
+        roomId: room.id,
+        kind: MessageKind.approval,
+        content: approved
+          ? `Approval granted.${note ? ` ${note}` : ""}`
+          : `Changes requested.${note ? ` ${note}` : ""}`,
+        userId: actor.id,
+        approvalRequestId: approval.id
+      });
+
+      return {
+        ok: true,
+        message: approved ? "Approval granted." : "Changes requested recorded."
+      };
+    }
+
+    default:
+      return { ok: false, message: `Unsupported command '/${parsed.name}'.` };
+  }
+}
+
