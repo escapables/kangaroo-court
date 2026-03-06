@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: file:./prisma/dev.db
+  NEXTAUTH_URL: http://localhost:3000
+  NEXTAUTH_SECRET: ci-secret
+  ALLOWED_EMAILS: ci@example.com
+  DEV_BYPASS_LOGIN: "true"
+  DEV_USER_EMAIL: ci@example.com
+  DEV_USER_NAME: CI Operator
+  CODEX_CLI_PATH: ""
+  CLAUDE_CLI_PATH: ""
+  WORKSPACE_ROOT: /home/runner/work/kangaroo-court
+  DEFAULT_REPO_PATH: /home/runner/work/kangaroo-court/kangaroo-court
+  ENABLE_LIVE_AGENT_RUNS: "false"
+  POLL_INTERVAL_MS: "3000"
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Create local database schema
+        run: npm run db:migrate
+
+      - name: Seed local database
+        run: npm run db:seed
+
+      - name: Run validation bundle
+        run: npm run check
+
+      - name: Build application
+        run: npm run build

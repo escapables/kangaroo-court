@@ -1,5 +1,7 @@
 # Kangaroo Court
 
+[![CI](https://github.com/escapables/kangaroo-court/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/escapables/kangaroo-court/actions/workflows/ci.yml)
+
 Kangaroo Court is an internal multi-agent development chat that turns the workflow from [escapables/template](https://github.com/escapables/template) into a database-backed application. The app keeps the template's operating model intact: reviewer/coder handoff, active TODO limits, milestone roadmap, explicit approval requests, and structured session continuity.
 
 Runtime state lives in the application database and worker queue. The template-style markdown docs remain in this repository as governance, onboarding, and fallback operator tooling.
