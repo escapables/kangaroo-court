@@ -14,6 +14,7 @@ read_when:
 |------|--------|-------------|
 | App shell, auth, schema, seed data, docs scaffold, worker skeleton | One project boots locally with a room, participants, roadmap, and task state | Keep adapters dry-run first and prefer small modules. |
 | Workflow command plumbing and room UI | `/pickup`, `/receive`, `/handoff`, `/approve`, and `/changes` change durable state and render in the timeline | Persist every workflow transition as a message. |
+| Repo governance bootstrap | GitHub repo is connected, CI runs on push and pull request, README shows status, and `main` is protected | Keep required checks small and stable so protection rules stay useful. |
 
 ## NOT DONE v0.2 Core Workflow
 

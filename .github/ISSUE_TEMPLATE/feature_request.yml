@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a product or workflow improvement.
+title: "feature: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What operator or workflow problem are we trying to solve?
+      placeholder: Reviewers cannot see enough approval context without reading the entire timeline.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Describe the change you want to make.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and constraints
+      description: Note any affected commands, routes, schema, or UI areas.
+      placeholder: Impacts the room sidebar, approval cards, and maybe the command summary payload.
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: How should this be tested or demonstrated?
+      placeholder: Unit tests for approval state, manual UI check in the seeded room, CI green.
+
+  - type: textarea
+    id: roadmap
+    attributes:
+      label: Roadmap linkage
+      description: If known, map this to PRIMARY_TODO or the active TODO items.
+      placeholder: v0.2 Core Workflow, Reviewer Flow Polish

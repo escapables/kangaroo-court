@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a defect in the app, workflow state, or local tooling.
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the problem in one or two sentences.
+      placeholder: The room sidebar does not reflect approval status changes until a full reload.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: List the exact steps needed to reproduce the issue.
+      placeholder: |
+        1. Run npm run dev and npm run worker
+        2. Open the seeded project room
+        3. Submit /receive coding_agent 1
+        4. Submit /handoff
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead, including visible errors or broken state?
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include branch, browser, OS, and any relevant local setup details.
+      placeholder: main, Windows 11, Chrome, local SQLite seed state
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Logs or screenshots
+      description: Paste any relevant logs, screenshots, or command output.
+      render: shell

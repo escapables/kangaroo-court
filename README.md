@@ -2,9 +2,20 @@
 
 [![CI](https://github.com/escapables/kangaroo-court/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/escapables/kangaroo-court/actions/workflows/ci.yml)
 
-Kangaroo Court is an internal multi-agent development chat that turns the workflow from [escapables/template](https://github.com/escapables/template) into a database-backed application. The app keeps the template's operating model intact: reviewer/coder handoff, active TODO limits, milestone roadmap, explicit approval requests, and structured session continuity.
+Kangaroo Court is an internal development coordination room that turns the workflow from [escapables/template](https://github.com/escapables/template) into a database-backed application. It is built to manage work orders, approvals, and handoffs in one place instead of spreading that state across chats, scratch notes, and ad hoc markdown updates.
 
 Runtime state lives in the application database and worker queue. The template-style markdown docs remain in this repository as governance, onboarding, and fallback operator tooling.
+
+## Purpose
+
+This repository exists to support an internal work-order system for software development.
+
+- Work starts as roadmap intent in `PRIMARY_TODO`
+- The next two active work orders live in `TODO`
+- Execution updates, verification, and review context are recorded in the room timeline
+- The latest review-ready state is summarized in `HANDOFF`
+
+The UI is a chat-like room because communication is the primary interface, but the product is not just chat. The core job of the system is to move a work order from pickup to execution to review to resolution with durable state at each step.
 
 ## Prerequisites
 
@@ -58,18 +69,19 @@ npm run worker
 - `npm run docs:validate` - validate workflow docs and docs index
 - `npm run check` - docs, lint, typecheck, and unit tests
 
-## Workflow Mapping
+## Work-Order System
 
-- `docs/PRIMARY_TODO.md` mirrors roadmap milestones stored in the database.
-- `docs/TODO.md` mirrors the active task queue with a hard maximum of two unfinished items.
-- `docs/HANDOFF.md` mirrors the latest approval context and next actions.
+- `docs/PRIMARY_TODO.md` mirrors milestone-level roadmap state stored in the database.
+- `docs/TODO.md` mirrors the active work-order queue with a hard maximum of two unfinished items.
+- `docs/HANDOFF.md` mirrors the latest review context, verification summary, and next actions.
 - `/pickup`, `/receive`, `/handoff`, `/approve`, and `/changes` are implemented as app commands and persisted timeline events.
+- The database is the operational source of truth; the docs are the human-readable governance layer.
 
 ## Current Scope
 
 This scaffold targets:
 
 - one project and one default room
-- a flexible participant model with seeded `human`, `reviewer_agent`, and `coding_agent`
+- a flexible participant model with seeded room roles and explicit review ownership
 - dry-run local automation through a worker process
 - explicit approval requests and reviewer responses
