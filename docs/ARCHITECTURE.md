@@ -24,6 +24,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 - App Router pages for login, room, and settings
 - Route handlers for timeline messages, slash commands, approvals, and project snapshot polling
 - Server-side session checks via Auth.js
+- Reviewer-triggered repository actions flow through the same slash-command endpoint as the rest of the work-order lifecycle
 
 ### Data Layer
 
@@ -32,6 +33,13 @@ The template repository remains the behavioral source for workflow semantics, bu
 - `npm run db:migrate` generates SQL with `prisma migrate diff` and applies it through `@libsql/client`
 - One `Project` owning one `Workspace`, one default `Room`, and all workflow entities
 - `projectId` present on each major workflow record to avoid future schema breakage
+
+### Repository Action Layer
+
+- Reviewer commands call local `gh` and `git` processes against the configured workspace repo path
+- `/merge <pr> [branch]` merges a pull request and performs branch cleanup
+- `/cleanup <branch>` removes an already-merged branch from the remote and local workspace when possible
+- Optional `GH_CLI_PATH` and `GIT_CLI_PATH` environment variables override CLI discovery when PATH is unreliable
 
 ### Worker
 
@@ -87,6 +95,8 @@ The template repository remains the behavioral source for workflow semantics, bu
 
 - Approve: mark approval approved, close relevant TODO as done, write timeline event
 - Changes requested: mark approval denied, reopen TODO, write next actions to the timeline
+- Merge: after approval, merge a pull request with `gh` and clean up the associated branch
+- Cleanup: prune refs and remove an already-merged branch from the local repo and remote when possible
 
 ## Worker Lifecycle
 
@@ -103,6 +113,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 - Missing CLI path or disabled live mode falls back to dry-run simulation
 - Invalid slash commands return structured validation errors
 - Missing TODO or participant reference returns a user-visible command error message
+- Reviewer repo action failures write `system` messages and keep the room timeline auditable
 - Worker execution failures write `log` messages and mark the run `failed`
 - PowerShell environments that block `npm.ps1` can run `npm.cmd` directly without changing the application code
 

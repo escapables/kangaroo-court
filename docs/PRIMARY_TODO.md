@@ -20,7 +20,7 @@ read_when:
 
 | What | Result | Coding tips |
 |------|--------|-------------|
-| Approval flow and reviewer responses | Reviewer can approve or request changes with concrete next actions | Reopen TODOs on denial. |
+| Approval flow and reviewer responses | Reviewer can approve or request changes with concrete next actions, then drive merge and cleanup from the same room | Reopen TODOs on denial and keep reviewer actions explicit. |
 | Richer task sidebar and run summaries | Users can inspect active work and recent verification without reading raw DB state | Prefer derived view models over UI-side joins. |
 
 ## NOT DONE v0.3 Local Automation

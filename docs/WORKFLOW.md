@@ -35,10 +35,10 @@ read_when:
 - `PRIMARY_TODO.md` maps to `Milestone`
 - `TODO.md` maps to `TodoItem`
 - `HANDOFF.md` maps to `ApprovalRequest`, run summaries, and command-generated system messages
+- Reviewer repo actions are expressed through slash commands and persisted timeline events, not separate hidden automation state
 
 ## Turn-Taking
 
 - Coding agent acts when `Next Actions` direct implementation work
-- Reviewer acts when there is an `Approval Request`
+- Reviewer acts when there is an `Approval Request` or when a reviewed branch still needs merge or cleanup work
 - If state is ambiguous, clarify before starting new work
-
