@@ -20,12 +20,36 @@ const allowlistedEmails = new Set(
     .filter(Boolean)
 );
 
+export const authRuntimeConfig = {
+  githubEnabled: Boolean(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET),
+  devBypassEnabled: process.env.DEV_BYPASS_LOGIN === "true",
+  defaultDevEmail: (process.env.DEV_USER_EMAIL ?? "operator@example.com").toLowerCase()
+};
+
 async function upsertUser(email: string, name?: string | null) {
   return prisma.user.upsert({
     where: { email },
     update: { name: name ?? email },
     create: { email, name: name ?? email }
   });
+}
+
+export function getLoginErrorMessage(error?: string) {
+  switch (error) {
+    case "AccessDenied":
+      return "Sign-in was rejected. Make sure your email is listed in ALLOWED_EMAILS.";
+    case "CredentialsSignin":
+      return "Dev bypass failed. Use the allowlisted email shown in the form, or update ALLOWED_EMAILS in .env.";
+    case "OAuthSignin":
+    case "OAuthCallback":
+    case "OAuthCreateAccount":
+    case "Callback":
+      return "GitHub sign-in could not be completed. Check your OAuth credentials and callback settings.";
+    case "Configuration":
+      return "Authentication is not configured correctly. Check AUTH_GITHUB_ID, AUTH_GITHUB_SECRET, and NEXTAUTH_SECRET.";
+    default:
+      return error ? `Authentication failed: ${error}` : null;
+  }
 }
 
 export const authOptions: NextAuthOptions = {
@@ -40,14 +64,12 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" }
       },
       async authorize(credentials) {
-        if (process.env.DEV_BYPASS_LOGIN !== "true") {
+        if (!authRuntimeConfig.devBypassEnabled) {
           return null;
         }
 
-        const email =
-          credentials?.email?.toLowerCase() ??
-          process.env.DEV_USER_EMAIL?.toLowerCase() ??
-          "operator@example.com";
+        const submittedEmail = credentials?.email?.trim().toLowerCase();
+        const email = submittedEmail || authRuntimeConfig.defaultDevEmail;
 
         if (allowlistedEmails.size > 0 && !allowlistedEmails.has(email)) {
           return null;
@@ -57,11 +79,11 @@ export const authOptions: NextAuthOptions = {
         return { id: user.id, email: user.email, name: user.name ?? user.email };
       }
     }),
-    ...(process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET
+    ...(authRuntimeConfig.githubEnabled
       ? [
           GitHubProvider({
-            clientId: process.env.AUTH_GITHUB_ID,
-            clientSecret: process.env.AUTH_GITHUB_SECRET
+            clientId: process.env.AUTH_GITHUB_ID!,
+            clientSecret: process.env.AUTH_GITHUB_SECRET!
           })
         ]
       : [])
@@ -99,4 +121,3 @@ export const authOptions: NextAuthOptions = {
     signIn: "/login"
   }
 };
-

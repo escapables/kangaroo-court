@@ -16,11 +16,17 @@ function listDocs(dir) {
     .sort();
 }
 
+function normalizeLineEndings(content) {
+  return content.replace(/\r\n/g, "\n");
+}
+
 function validateFrontMatter(content) {
-  if (!content.startsWith("---\n")) return ["missing front matter"];
-  const end = content.indexOf("\n---\n", 4);
+  const normalized = normalizeLineEndings(content);
+
+  if (!normalized.startsWith("---\n")) return ["missing front matter"];
+  const end = normalized.indexOf("\n---\n", 4);
   if (end === -1) return ["unterminated front matter"];
-  const frontMatter = content.slice(4, end);
+  const frontMatter = normalized.slice(4, end);
   const errors = [];
   if (!/^summary:\s*.+$/m.test(frontMatter)) {
     errors.push("missing summary");
@@ -70,4 +76,3 @@ function main() {
 }
 
 main();
-

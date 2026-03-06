@@ -35,19 +35,19 @@ function createRunner(responses: Record<string, StubResponse | Error>) {
 describe("cleanupBranch", () => {
   it("removes remote and local branches and prunes origin refs", async () => {
     const { runner } = createRunner({
-      "git rev-parse --is-inside-work-tree @ C:/repo": { stdout: "true" },
-      "git branch --show-current @ C:/repo": { stdout: "main" },
-      "git ls-remote --heads origin codex/reviewer-flow @ C:/repo": {
+      "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
+      "git branch --show-current @ /workspace/repo": { stdout: "main" },
+      "git ls-remote --heads origin codex/reviewer-flow @ /workspace/repo": {
         stdout: "abc123\trefs/heads/codex/reviewer-flow"
       },
-      "git push origin --delete codex/reviewer-flow @ C:/repo": { stdout: "" },
-      "git fetch origin --prune @ C:/repo": { stdout: "" },
-      "git branch --list codex/reviewer-flow @ C:/repo": { stdout: "  codex/reviewer-flow" },
-      "git branch -D codex/reviewer-flow @ C:/repo": { stdout: "Deleted branch codex/reviewer-flow" }
+      "git push origin --delete codex/reviewer-flow @ /workspace/repo": { stdout: "" },
+      "git fetch origin --prune @ /workspace/repo": { stdout: "" },
+      "git branch --list codex/reviewer-flow @ /workspace/repo": { stdout: "  codex/reviewer-flow" },
+      "git branch -D codex/reviewer-flow @ /workspace/repo": { stdout: "Deleted branch codex/reviewer-flow" }
     });
 
     const result = await cleanupBranch({
-      repoPath: "C:/repo",
+      repoPath: "/workspace/repo",
       branchName: "codex/reviewer-flow",
       runner
     });
@@ -59,13 +59,13 @@ describe("cleanupBranch", () => {
 
   it("blocks deleting the currently checked out branch", async () => {
     const { runner } = createRunner({
-      "git rev-parse --is-inside-work-tree @ C:/repo": { stdout: "true" },
-      "git branch --show-current @ C:/repo": { stdout: "codex/reviewer-flow" }
+      "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
+      "git branch --show-current @ /workspace/repo": { stdout: "codex/reviewer-flow" }
     });
 
     await expect(
       cleanupBranch({
-        repoPath: "C:/repo",
+        repoPath: "/workspace/repo",
         branchName: "codex/reviewer-flow",
         runner
       })
@@ -76,8 +76,8 @@ describe("cleanupBranch", () => {
 describe("mergePullRequest", () => {
   it("merges the PR and cleans up the resolved branch", async () => {
     const { calls, runner } = createRunner({
-      "git rev-parse --is-inside-work-tree @ C:/repo": { stdout: "true" },
-      "gh pr view 42 --json number,state,headRefName,url @ C:/repo": {
+      "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
+      "gh pr view 42 --json number,state,headRefName,url @ /workspace/repo": {
         stdout: JSON.stringify({
           number: 42,
           state: "OPEN",
@@ -85,22 +85,23 @@ describe("mergePullRequest", () => {
           url: "https://github.com/escapables/kangaroo-court/pull/42"
         })
       },
-      "gh pr merge 42 --merge --delete-branch @ C:/repo": { stdout: "" },
-      "git branch --show-current @ C:/repo": { stdout: "main" },
-      "git ls-remote --heads origin codex/reviewer-flow @ C:/repo": { stdout: "" },
-      "git fetch origin --prune @ C:/repo": { stdout: "" },
-      "git branch --list codex/reviewer-flow @ C:/repo": { stdout: "  codex/reviewer-flow" },
-      "git branch -D codex/reviewer-flow @ C:/repo": { stdout: "Deleted branch codex/reviewer-flow" }
+      "gh pr merge 42 --merge --delete-branch @ /workspace/repo": { stdout: "" },
+      "git branch --show-current @ /workspace/repo": { stdout: "main" },
+      "git ls-remote --heads origin codex/reviewer-flow @ /workspace/repo": { stdout: "" },
+      "git fetch origin --prune @ /workspace/repo": { stdout: "" },
+      "git branch --list codex/reviewer-flow @ /workspace/repo": { stdout: "  codex/reviewer-flow" },
+      "git branch -D codex/reviewer-flow @ /workspace/repo": { stdout: "Deleted branch codex/reviewer-flow" }
     });
 
     const result = await mergePullRequest({
-      repoPath: "C:/repo",
+      repoPath: "/workspace/repo",
       prNumber: 42,
       runner
     });
 
     expect(result.summary).toContain("Merged PR #42");
     expect(result.summary).toContain("Removed local branch codex/reviewer-flow.");
-    expect(calls).toContain("gh pr merge 42 --merge --delete-branch @ C:/repo");
+    expect(calls).toContain("gh pr merge 42 --merge --delete-branch @ /workspace/repo");
   });
 });
+

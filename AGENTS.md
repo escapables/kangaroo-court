@@ -12,7 +12,7 @@ You: **coding agent**. Implement, test, debug, and hand off. Do not approve or c
 - Product: internal dev chat for coordinating multiple coding agents in one room
 - Stack: Next.js App Router, TypeScript, Prisma, SQLite, Auth.js, TanStack Query
 - Runtime: local web app plus local worker process for agent execution
-- OS target: Windows-first; avoid bash-only or Python-only automation
+- OS target: cross-platform (Windows and Linux); avoid shell-specific or Python-only automation
 
 ## Session Start
 
@@ -41,11 +41,11 @@ You: **coding agent**. Implement, test, debug, and hand off. Do not approve or c
 - Add regression tests for bugs
 - Fix root causes, not presentation symptoms
 - Never commit, push, or approve your own work
-- Prefer Windows-safe Node scripts over shell-only automation
+- Prefer cross-platform Node scripts over shell-only automation
 
 ## Verification
 
-```powershell
+```sh
 npm run docs:validate
 npm run lint
 npm run typecheck
@@ -57,4 +57,3 @@ npm run test
 - `pickup` - rehydrate context at session start
 - `receive` - process reviewer directives
 - `handoff` - wrap up session and request approval
-

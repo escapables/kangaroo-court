@@ -31,6 +31,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 - Prisma schema for the domain model and generated client types
 - SQLite database accessed through Prisma's `libsql` adapter at runtime
 - `npm run db:migrate` generates SQL with `prisma migrate diff` and applies it through `@libsql/client`
+- `npm run db:seed` resolves workspace paths portably from the current checkout when env values are blank, and normalizes relative and `~/...` paths before storing them
 - One `Project` owning one `Workspace`, one default `Room`, and all workflow entities
 - `projectId` present on each major workflow record to avoid future schema breakage
 
@@ -115,7 +116,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 - Missing TODO or participant reference returns a user-visible command error message
 - Reviewer repo action failures write `system` messages and keep the room timeline auditable
 - Worker execution failures write `log` messages and mark the run `failed`
-- PowerShell environments that block `npm.ps1` can run `npm.cmd` directly without changing the application code
+- Shell-specific launcher quirks stay outside the app runtime; operators can use their shell's normal `npm` wrapper while the application logic stays Node-based
 
 ## Deferred Work
 

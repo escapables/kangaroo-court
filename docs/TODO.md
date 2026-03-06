@@ -17,7 +17,10 @@ Done when:
 - A reviewer can inspect the latest handoff, approve or request changes, and see the resulting task state immediately
 - Approval-focused UI state is covered by tests instead of manual inspection only
 
-### 2. Task and Run Visibility
+// ### DONE 2. Cross-Platform Readiness
+// ### DONE 4. Login Provider Gating
+
+### 3. Task and Run Visibility
 Task: Improve the room shell so active TODOs, latest run summaries, logs, and artifacts are readable at a glance.
 Scope:
 - Refine the task sidebar and run summary cards

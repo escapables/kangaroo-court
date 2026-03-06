@@ -22,39 +22,41 @@ The UI is a chat-like room because communication is the primary interface, but t
 
 - Node.js 22 LTS or newer
 - npm
-- Git for Windows
-- GitHub CLI for reviewer merge and branch-cleanup commands
+- Git
+- GitHub CLI for reviewer merge and branch-cleanup commands (optional unless you use `/merge` or `/cleanup`)
 
-Restart the terminal or Codex app after installing Node/Git so `node`, `npm`, `git`, and `gh` are on `PATH`.
+Restart the terminal or Codex app after installing Node and Git so `node`, `npm`, `git`, and `gh` are on `PATH`.
 
 ## Local Setup
 
 1. Install dependencies:
 
-```powershell
+```sh
 npm install
 ```
 
-If PowerShell blocks `npm.ps1`, use `npm.cmd install` instead.
-
 2. Copy the environment template:
 
-```powershell
-Copy-Item .env.example .env
+```sh
+cp .env.example .env
 ```
 
-3. Update `.env` for your workspace paths and auth settings.
+PowerShell equivalent: `Copy-Item .env.example .env`
+
+3. Update `.env` for your auth settings.
+
+Leave `WORKSPACE_ROOT` and `DEFAULT_REPO_PATH` blank to seed the current checkout automatically, or set absolute paths explicitly for another workspace.
 
 4. Create the local SQLite schema and seed the default project:
 
-```powershell
+```sh
 npm run db:migrate
 npm run db:seed
 ```
 
 5. Start the app and worker in separate terminals:
 
-```powershell
+```sh
 npm run dev
 npm run worker
 ```
@@ -79,6 +81,7 @@ npm run worker
 - `/pickup`, `/receive`, `/handoff`, `/approve`, `/changes`, `/merge`, and `/cleanup` are implemented as app commands and persisted timeline events.
 - The database is the operational source of truth; the docs are the human-readable governance layer.
 - Reviewer repository actions run against the configured workspace repo path and use `gh` plus `git` from the local runtime, with optional `GH_CLI_PATH` and `GIT_CLI_PATH` overrides.
+- Seeded workspace defaults are cross-platform: blank path settings resolve to the current checkout and its parent directory, while relative paths and `~/...` are normalized automatically.
 
 ## Current Scope
 

@@ -39,8 +39,9 @@ read_when:
 - `lib/` for server logic, database access, and validators
 - `worker/` for asynchronous execution runtime
 
-## Windows Compatibility
+## Cross-Platform Compatibility
 
-- Prefer Node scripts for automation
-- Do not rely on bash, grep, or Python-only tools
-
+- Prefer Node scripts and cross-platform npm commands for automation
+- Resolve filesystem paths with `node:path` instead of hardcoding separators or drive letters
+- Expand and normalize operator-provided paths before persisting them
+- Do not rely on bash-only, PowerShell-only, or Python-only automation

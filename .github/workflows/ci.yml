@@ -23,8 +23,8 @@ env:
   DEV_USER_NAME: CI Operator
   CODEX_CLI_PATH: ""
   CLAUDE_CLI_PATH: ""
-  WORKSPACE_ROOT: /home/runner/work/kangaroo-court
-  DEFAULT_REPO_PATH: /home/runner/work/kangaroo-court/kangaroo-court
+  WORKSPACE_ROOT: ${{ github.workspace }}
+  DEFAULT_REPO_PATH: ${{ github.workspace }}
   ENABLE_LIVE_AGENT_RUNS: "false"
   POLL_INTERVAL_MS: "3000"
 

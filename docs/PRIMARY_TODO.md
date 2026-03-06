@@ -12,7 +12,7 @@ read_when:
 
 | What | Result | Coding tips |
 |------|--------|-------------|
-| App shell, auth, schema, seed data, docs scaffold, worker skeleton | One project boots locally with a room, participants, roadmap, and task state | Keep adapters dry-run first and prefer small modules. |
+| App shell, auth, schema, seed data, docs scaffold, worker skeleton | One project boots locally on Windows and Linux with a room, participants, roadmap, and task state | Keep adapters dry-run first and prefer small modules. |
 | Workflow command plumbing and room UI | `/pickup`, `/receive`, `/handoff`, `/approve`, and `/changes` change durable state and render in the timeline | Persist every workflow transition as a message. |
 | Repo governance bootstrap | GitHub repo is connected, CI runs on push and pull request, README shows status, and `main` is protected | Keep required checks small and stable so protection rules stay useful. |
 
@@ -34,6 +34,9 @@ read_when:
 
 | What | Result | Coding tips |
 |------|--------|-------------|
+| Chat-first room shell | Timeline reads like a real chat app with actor-colored messages: blue for Codex, orange for Claude, green for the signed-in user | Separate actor identity styling from message-kind styling so logs, approvals, and commands still retain semantic cues. |
+| Composer and keyboard ergonomics | Pressing `Enter` sends a message while `Shift+Enter` keeps multiline composition available | Keep command entry and plain-message entry on the same composer, but make the default interaction fast. |
+| Responsive sidebars and panel containment | Sidebar content stays inside panel bounds and small-window layouts collapse the left and right bars so chat stays primary | Add `min-width: 0`, overflow handling, and drawer-style toggles before trying to add denser sidebar content. |
 | Timeline filtering, search, and better log viewer | Operators can follow runs without reading noisy message streams | Keep default room view compact. |
 | Settings hardening | Workspace and agent settings are validated and explain failures clearly | Validate paths before saving. |
 

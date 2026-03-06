@@ -2,6 +2,7 @@ import "dotenv/config";
 
 import { MessageKind, MilestoneStatus, ParticipantRole, PrismaClient, TodoStatus } from "@prisma/client";
 
+import { resolveSeedWorkspacePaths } from "../lib/config/workspace-paths";
 import { createPrismaClientOptions } from "../lib/db/prisma-options";
 
 const prisma = new PrismaClient(createPrismaClientOptions());
@@ -11,6 +12,7 @@ async function main() {
   const roomSlug = "main-room";
   const email = (process.env.DEV_USER_EMAIL ?? "operator@example.com").toLowerCase();
   const name = process.env.DEV_USER_NAME ?? "Local Operator";
+  const workspacePaths = resolveSeedWorkspacePaths(process.env);
 
   const user = await prisma.user.upsert({
     where: { email },
@@ -39,8 +41,8 @@ async function main() {
       }
     },
     update: {
-      rootPath: process.env.WORKSPACE_ROOT ?? "C:\\Users\\Dator\\Documents\\projekt",
-      repoPath: process.env.DEFAULT_REPO_PATH ?? "C:\\Users\\Dator\\Documents\\projekt\\kangaroo-court",
+      rootPath: workspacePaths.rootPath,
+      repoPath: workspacePaths.repoPath,
       codexCliPath: process.env.CODEX_CLI_PATH || null,
       claudeCliPath: process.env.CLAUDE_CLI_PATH || null,
       dryRunMode: process.env.ENABLE_LIVE_AGENT_RUNS !== "true",
@@ -49,8 +51,8 @@ async function main() {
     create: {
       projectId: project.id,
       name: "local",
-      rootPath: process.env.WORKSPACE_ROOT ?? "C:\\Users\\Dator\\Documents\\projekt",
-      repoPath: process.env.DEFAULT_REPO_PATH ?? "C:\\Users\\Dator\\Documents\\projekt\\kangaroo-court",
+      rootPath: workspacePaths.rootPath,
+      repoPath: workspacePaths.repoPath,
       codexCliPath: process.env.CODEX_CLI_PATH || null,
       claudeCliPath: process.env.CLAUDE_CLI_PATH || null,
       dryRunMode: process.env.ENABLE_LIVE_AGENT_RUNS !== "true",

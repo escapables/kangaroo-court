@@ -47,7 +47,7 @@ body:
     attributes:
       label: Environment
       description: Include branch, browser, OS, and any relevant local setup details.
-      placeholder: main, Windows 11, Chrome, local SQLite seed state
+      placeholder: main, Ubuntu 24.04 or Windows 11, Chrome, local SQLite seed state
 
   - type: textarea
     id: verification
