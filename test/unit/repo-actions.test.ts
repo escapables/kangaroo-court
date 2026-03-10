@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanupBranch, mergePullRequest } from "@/lib/reviewer/repo-actions";
+import { cleanupBranch, mergePullRequest, resolvePullRequestMergeTarget } from "@/lib/reviewer/repo-actions";
 
 type StubResponse = {
   stdout?: string;
@@ -73,9 +73,9 @@ describe("cleanupBranch", () => {
   });
 });
 
-describe("mergePullRequest", () => {
-  it("merges the PR and cleans up the resolved branch", async () => {
-    const { calls, runner } = createRunner({
+describe("resolvePullRequestMergeTarget", () => {
+  it("reads the open PR target before merge", async () => {
+    const { runner } = createRunner({
       "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
       "gh pr view 42 --json number,state,headRefName,url @ /workspace/repo": {
         stdout: JSON.stringify({
@@ -84,24 +84,66 @@ describe("mergePullRequest", () => {
           headRefName: "codex/reviewer-flow",
           url: "https://github.com/escapables/kangaroo-court/pull/42"
         })
-      },
-      "gh pr merge 42 --merge --delete-branch @ /workspace/repo": { stdout: "" },
-      "git branch --show-current @ /workspace/repo": { stdout: "main" },
-      "git ls-remote --heads origin codex/reviewer-flow @ /workspace/repo": { stdout: "" },
-      "git fetch origin --prune @ /workspace/repo": { stdout: "" },
-      "git branch --list codex/reviewer-flow @ /workspace/repo": { stdout: "  codex/reviewer-flow" },
-      "git branch -D codex/reviewer-flow @ /workspace/repo": { stdout: "Deleted branch codex/reviewer-flow" }
+      }
+    });
+
+    await expect(
+      resolvePullRequestMergeTarget({
+        repoPath: "/workspace/repo",
+        prNumber: 42,
+        runner
+      })
+    ).resolves.toEqual({
+      prNumber: 42,
+      branchName: "codex/reviewer-flow",
+      url: "https://github.com/escapables/kangaroo-court/pull/42"
+    });
+  });
+
+  it("rejects a branch argument that does not match the PR head branch", async () => {
+    const { runner } = createRunner({
+      "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
+      "gh pr view 42 --json number,state,headRefName,url @ /workspace/repo": {
+        stdout: JSON.stringify({
+          number: 42,
+          state: "OPEN",
+          headRefName: "codex/reviewer-flow",
+          url: "https://github.com/escapables/kangaroo-court/pull/42"
+        })
+      }
+    });
+
+    await expect(
+      resolvePullRequestMergeTarget({
+        repoPath: "/workspace/repo",
+        prNumber: 42,
+        branchName: "codex/other-branch",
+        runner
+      })
+    ).rejects.toThrow("resolves branch 'codex/reviewer-flow', not 'codex/other-branch'");
+  });
+});
+
+describe("mergePullRequest", () => {
+  it("merges the PR after validation", async () => {
+    const { calls, runner } = createRunner({
+      "git rev-parse --is-inside-work-tree @ /workspace/repo": { stdout: "true" },
+      "gh pr merge 42 --merge --delete-branch @ /workspace/repo": { stdout: "" }
     });
 
     const result = await mergePullRequest({
       repoPath: "/workspace/repo",
       prNumber: 42,
+      url: "https://github.com/escapables/kangaroo-court/pull/42",
       runner
     });
 
-    expect(result.summary).toContain("Merged PR #42");
-    expect(result.summary).toContain("Removed local branch codex/reviewer-flow.");
-    expect(calls).toContain("gh pr merge 42 --merge --delete-branch @ /workspace/repo");
+    expect(result.summary).toBe("Merged PR #42 (https://github.com/escapables/kangaroo-court/pull/42).");
+    expect(result.prNumber).toBe(42);
+    expect(result.url).toBe("https://github.com/escapables/kangaroo-court/pull/42");
+    expect(calls).toEqual([
+      "git rev-parse --is-inside-work-tree @ /workspace/repo",
+      "gh pr merge 42 --merge --delete-branch @ /workspace/repo"
+    ]);
   });
 });
-

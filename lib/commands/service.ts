@@ -1,8 +1,11 @@
 import { ApprovalStatus, MessageKind, ParticipantRole, RunStatus, TodoStatus } from "@prisma/client";
 
+import { resolveApprovalRequest } from "@/lib/approvals/service";
 import { parseCommand } from "@/lib/commands/parser";
 import { prisma } from "@/lib/db/prisma";
-import { cleanupBranch, mergePullRequest } from "@/lib/reviewer/repo-actions";
+import { resolveCleanupApprovalBinding } from "@/lib/reviewer/repo-action-approval";
+import { mergeApprovedPullRequest } from "@/lib/reviewer/repo-action-service";
+import { cleanupBranch } from "@/lib/reviewer/repo-actions";
 
 type CommandContext = {
   projectSlug: string;
@@ -93,6 +96,20 @@ function parsePositiveInteger(value: string | undefined) {
   }
 
   return number;
+}
+
+async function updateApprovalRepoTarget(input: {
+  approvalRequestId: string;
+  repoPrNumber: number;
+  repoBranchName: string;
+}) {
+  return prisma.approvalRequest.update({
+    where: { id: input.approvalRequestId },
+    data: {
+      repoPrNumber: input.repoPrNumber,
+      repoBranchName: input.repoBranchName
+    }
+  });
 }
 
 function renderPickupSummary(input: {
@@ -256,31 +273,31 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
       }
 
       const latestApproval = project.approvals[0] ?? null;
-      if (!latestApproval || latestApproval.status !== ApprovalStatus.approved) {
-        return {
-          ok: false,
-          message: "Merge requires the latest approval request to be approved first."
-        };
-      }
-
       const workspace = project.workspaces[0] ?? null;
       if (!workspace?.repoPath) {
         return { ok: false, message: "Workspace repository path is not configured." };
       }
 
       try {
-        const outcome = await mergePullRequest({
-          repoPath: workspace.repoPath,
-          prNumber,
-          branchName: parsed.args[1]
-        });
+        const outcome = await mergeApprovedPullRequest(
+          {
+            approval: latestApproval,
+            repoPath: workspace.repoPath,
+            prNumber,
+            branchName: parsed.args[1]
+          },
+          {
+            persistApprovalRepoTarget: updateApprovalRepoTarget
+          }
+        );
 
         await createMessage({
           projectId: project.id,
           roomId: room.id,
           kind: MessageKind.system,
           content: outcome.summary,
-          userId: actor.id
+          userId: actor.id,
+          approvalRequestId: latestApproval?.id
         });
 
         return { ok: true, message: outcome.summary };
@@ -292,7 +309,8 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
           roomId: room.id,
           kind: MessageKind.system,
           content: `Merge failed: ${message}`,
-          userId: actor.id
+          userId: actor.id,
+          approvalRequestId: latestApproval?.id
         });
 
         return { ok: false, message };
@@ -305,6 +323,18 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
         return { ok: false, message: "Usage: /cleanup <branch-name>." };
       }
 
+      const latestApproval = project.approvals[0] ?? null;
+      let cleanupInput: { branchName: string };
+
+      try {
+        cleanupInput = resolveCleanupApprovalBinding(latestApproval, { branchName });
+      } catch (error) {
+        return {
+          ok: false,
+          message: error instanceof Error ? error.message : "Cleanup failed."
+        };
+      }
+
       const workspace = project.workspaces[0] ?? null;
       if (!workspace?.repoPath) {
         return { ok: false, message: "Workspace repository path is not configured." };
@@ -313,7 +343,7 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
       try {
         const outcome = await cleanupBranch({
           repoPath: workspace.repoPath,
-          branchName
+          branchName: cleanupInput.branchName
         });
 
         await createMessage({
@@ -321,7 +351,8 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
           roomId: room.id,
           kind: MessageKind.system,
           content: outcome.summary,
-          userId: actor.id
+          userId: actor.id,
+          approvalRequestId: latestApproval?.id
         });
 
         return { ok: true, message: outcome.summary };
@@ -333,7 +364,8 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
           roomId: room.id,
           kind: MessageKind.system,
           content: `Cleanup failed: ${message}`,
-          userId: actor.id
+          userId: actor.id,
+          approvalRequestId: latestApproval?.id
         });
 
         return { ok: false, message };
@@ -345,6 +377,15 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
       const action = parsed.name;
       const candidateId = parsed.args[0];
       const note = parsed.args.length > 1 ? parsed.args.slice(1).join(" ") : parsed.args.join(" ");
+      const resolutionNote = note.trim();
+
+      if (action === "changes" && resolutionNote.length === 0) {
+        return {
+          ok: false,
+          message: "Usage: /changes <note describing the requested next actions>."
+        };
+      }
+
       const approval = candidateId
         ? await prisma.approvalRequest.findUnique({ where: { id: candidateId } })
         : await prisma.approvalRequest.findFirst({
@@ -356,44 +397,30 @@ export async function executeCommand(context: CommandContext): Promise<CommandRe
         return { ok: false, message: "No pending approval request found." };
       }
 
-      const approved = action === "approve";
-      await prisma.approvalRequest.update({
-        where: { id: approval.id },
-        data: {
-          status: approved ? ApprovalStatus.approved : ApprovalStatus.changes_requested,
-          resolutionNote: note || null,
-          resolvedAt: new Date()
-        }
+      const resolution = await resolveApprovalRequest({
+        approvalRequestId: approval.id,
+        projectId: project.id,
+        action,
+        note: resolutionNote
       });
 
-      if (approval.runId) {
-        await prisma.run.update({
-          where: { id: approval.runId },
-          data: { status: approved ? RunStatus.completed : RunStatus.blocked }
-        });
-      }
-
-      if (approval.todoItemId) {
-        await prisma.todoItem.update({
-          where: { id: approval.todoItemId },
-          data: { status: approved ? TodoStatus.done : TodoStatus.open }
-        });
+      if (!resolution) {
+        return { ok: false, message: "No pending approval request found." };
       }
 
       await createMessage({
         projectId: project.id,
         roomId: room.id,
         kind: MessageKind.approval,
-        content: approved
-          ? `Approval granted.${note ? ` ${note}` : ""}`
-          : `Changes requested.${note ? ` ${note}` : ""}`,
+        content: resolution.messageContent,
         userId: actor.id,
-        approvalRequestId: approval.id
+        approvalRequestId: resolution.approvalId,
+        runId: resolution.runId ?? undefined
       });
 
       return {
         ok: true,
-        message: approved ? "Approval granted." : "Changes requested recorded."
+        message: resolution.resultMessage
       };
     }
 

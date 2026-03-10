@@ -10,34 +10,34 @@ read_when:
 
 ## Session
 
-- Date: 2026-03-06
-- Branch: `codex/cross-platform-audit`
-- Focus: reviewer docs pass for operator UX recommendations only; no runtime changes
+- Date: 2026-03-10
+- Branch: `codex/v0-2-review-flow`
+- Focus: finish the `v0.2` visibility layer after closing reviewer-flow fixes
 
 ## Completed
 
-- Reviewed the current room shell and CSS against the requested operator UX changes
-- Confirmed the current timeline styles are keyed only by message kind, not by actor identity, so chat participants do not yet read like distinct chat voices
-- Confirmed the composer still requires clicking `Send`; `Enter` handling is not implemented yet
-- Confirmed the layout stacks all three columns below `1100px` instead of prioritizing chat with collapsible sidebars
-- Added the requested operator UX items to the `v0.4 Operator UX` milestone in `PRIMARY_TODO.md`
+- Replaced raw right-sidebar TODO/run dumps with derived task focus, task queue, and latest execution cards
+- Added a dedicated room visibility-state helper with regression coverage for focus selection, queue ordering, and artifact context
+- Fixed Vitest discovery so `*.test.tsx` component tests now run alongside `*.test.ts`
+- Collapsed `TODO #3`, leaving the `v0.2` roadmap slice complete in docs
 
 ## Verification Run
 
-- docs-only review; no runtime commands were run for this pass
+- `npm run docs:validate` - pass
+- `npm run lint` - pass
+- `npm run typecheck` - pass
+- `npm run test` - pass
 
 ## Open Risks / Blockers
 
-- The working tree already contains unrelated in-progress auth and cross-platform changes from the earlier session
-- The room shell currently uses one generic card style for most timeline items, so adding actor color identity will need a small message view-model and CSS pass rather than a one-line theme tweak
-- Sidebar overflow and responsive collapse should be solved together to avoid fixing desktop containment while leaving small-window behavior broken
+- The persisted local SQLite snapshot still reflects older seeded `v0.1` room data and has not exercised the completed `v0.2` room shell end-to-end
+- `next-env.d.ts` and `package-lock.json` were already locally modified outside this session
 
 ## Next Actions
 
-- When v0.4 work starts, implement actor-colored chat bubbles, `Enter` submit with `Shift+Enter` newline, and sidebar containment in the same room-shell pass
-- Follow that with collapsible left/right sidebars for narrow viewports so chat remains primary
-- Keep these items out of the active `TODO.md` queue until the current v0.2 work is ready to move forward
+- Choose the next roadmap slice before more implementation work; this session already completed the two-TODO limit
+- If `v0.2` should be visible in seeded app state, refresh or migrate the local seed data and milestone records in a follow-up pass
 
 ## Approval Request
 
-- Reviewer recommendation only: accept the new `v0.4 Operator UX` roadmap items as queued future work
+- Two TODO items are complete this session (`#1` and `#3`); review the finished `v0.2` slice and confirm the next roadmap target before starting item three

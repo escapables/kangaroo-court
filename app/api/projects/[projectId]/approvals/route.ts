@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 
+import { resolveApprovalRequest } from "@/lib/approvals/service";
 import { prisma } from "@/lib/db/prisma";
 import { getRequiredSession } from "@/lib/server/get-required-session";
 import { approvalActionSchema } from "@/lib/validators/commands";
@@ -23,37 +24,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     return NextResponse.json({ error: "Project room not found." }, { status: 404 });
   }
 
-  const approval = await prisma.approvalRequest.findUnique({
-    where: { id: result.data.approvalRequestId }
+  const resolution = await resolveApprovalRequest({
+    approvalRequestId: result.data.approvalRequestId,
+    projectId: project.id,
+    action: result.data.action,
+    note: result.data.note
   });
 
-  if (!approval) {
-    return NextResponse.json({ error: "Approval request not found." }, { status: 404 });
-  }
-
-  const approved = result.data.action === "approve";
-
-  await prisma.approvalRequest.update({
-    where: { id: approval.id },
-    data: {
-      status: approved ? "approved" : "changes_requested",
-      resolutionNote: result.data.note || null,
-      resolvedAt: new Date()
-    }
-  });
-
-  if (approval.todoItemId) {
-    await prisma.todoItem.update({
-      where: { id: approval.todoItemId },
-      data: { status: approved ? "done" : "open" }
-    });
-  }
-
-  if (approval.runId) {
-    await prisma.run.update({
-      where: { id: approval.runId },
-      data: { status: approved ? "completed" : "blocked" }
-    });
+  if (!resolution) {
+    return NextResponse.json({ error: "Pending approval request not found." }, { status: 404 });
   }
 
   const user = await prisma.user.upsert({
@@ -67,12 +46,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       projectId: project.id,
       roomId: project.rooms[0].id,
       kind: "approval",
-      content: approved ? "Approval granted via UI." : "Changes requested via UI.",
+      content: resolution.messageContent,
       userId: user.id,
-      approvalRequestId: approval.id
+      approvalRequestId: resolution.approvalId,
+      runId: resolution.runId ?? undefined
     }
   });
 
   return NextResponse.json({ ok: true });
 }
-

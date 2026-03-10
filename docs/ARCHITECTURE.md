@@ -17,6 +17,12 @@ Kangaroo Court is a local-first internal tool with two cooperating runtimes:
 
 The template repository remains the behavioral source for workflow semantics, but database records are the operational source of truth.
 
+## Platform Constraint
+
+- The application must be implemented for universal local use across Windows, Linux, and similar developer environments, not optimized only for one host OS
+- Prefer Node and web-platform APIs, normalized filesystem paths, and shell-agnostic scripts so core behavior does not depend on PowerShell, bash, or platform-specific wrappers
+- If an OS-specific workaround is needed, keep it at the operator setup edge and do not bake it into product logic or workflow semantics
+
 ## Major Components
 
 ### Web App
@@ -25,6 +31,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 - Route handlers for timeline messages, slash commands, approvals, and project snapshot polling
 - Server-side session checks via Auth.js
 - Reviewer-triggered repository actions flow through the same slash-command endpoint as the rest of the work-order lifecycle
+- Derived room-state helpers summarize task focus, latest execution context, and approval state before the UI renders sidebar cards
 
 ### Data Layer
 
@@ -38,7 +45,7 @@ The template repository remains the behavioral source for workflow semantics, bu
 ### Repository Action Layer
 
 - Reviewer commands call local `gh` and `git` processes against the configured workspace repo path
-- `/merge <pr> [branch]` merges a pull request and performs branch cleanup
+- `/merge <pr> [branch]` resolves the PR target, records the approved handoff binding, merges the PR, and surfaces cleanup retry guidance if local cleanup fails
 - `/cleanup <branch>` removes an already-merged branch from the remote and local workspace when possible
 - Optional `GH_CLI_PATH` and `GIT_CLI_PATH` environment variables override CLI discovery when PATH is unreliable
 
@@ -125,3 +132,4 @@ The template repository remains the behavioral source for workflow semantics, bu
 - Stronger approval policies
 - Artifact uploads
 - Release and sync commands from the original template
+

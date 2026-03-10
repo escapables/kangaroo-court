@@ -16,6 +16,15 @@ type PullRequestDetails = {
 
 export type RepositoryActionResult = {
   summary: string;
+  prNumber?: number;
+  branchName?: string;
+  url?: string;
+};
+
+export type PullRequestMergeTarget = {
+  prNumber: number;
+  branchName: string;
+  url: string;
 };
 
 function resolveToolPath(tool: ToolName) {
@@ -145,16 +154,17 @@ export async function cleanupBranch(input: {
   ];
 
   return {
-    summary: parts.join(" ")
+    summary: parts.join(" "),
+    branchName
   };
 }
 
-export async function mergePullRequest(input: {
+export async function resolvePullRequestMergeTarget(input: {
   repoPath: string;
   prNumber: number;
   branchName?: string;
   runner?: ToolRunner;
-}): Promise<RepositoryActionResult> {
+}): Promise<PullRequestMergeTarget> {
   const runner = input.runner ?? defaultRunner;
 
   if (!Number.isInteger(input.prNumber) || input.prNumber <= 0) {
@@ -168,16 +178,41 @@ export async function mergePullRequest(input: {
     throw new Error(`PR #${input.prNumber} is not open.`);
   }
 
-  await runner("gh", ["pr", "merge", String(input.prNumber), "--merge", "--delete-branch"], input.repoPath);
-
-  const branchName = input.branchName?.trim() || pullRequest.headRefName;
-  const cleanup = await cleanupBranch({
-    repoPath: input.repoPath,
-    branchName,
-    runner
-  });
+  const requestedBranchName = input.branchName?.trim();
+  if (requestedBranchName && requestedBranchName !== pullRequest.headRefName) {
+    throw new Error(
+      `PR #${input.prNumber} resolves branch '${pullRequest.headRefName}', not '${requestedBranchName}'.`
+    );
+  }
 
   return {
-    summary: `Merged PR #${pullRequest.number} (${pullRequest.url}). ${cleanup.summary}`
+    prNumber: pullRequest.number,
+    branchName: pullRequest.headRefName,
+    url: pullRequest.url
+  };
+}
+
+export async function mergePullRequest(input: {
+  repoPath: string;
+  prNumber: number;
+  url?: string;
+  runner?: ToolRunner;
+}): Promise<RepositoryActionResult> {
+  const runner = input.runner ?? defaultRunner;
+
+  if (!Number.isInteger(input.prNumber) || input.prNumber <= 0) {
+    throw new Error("Usage: /merge <pr-number> [branch-name].");
+  }
+
+  await validateRepository(input.repoPath, runner);
+  await runner("gh", ["pr", "merge", String(input.prNumber), "--merge", "--delete-branch"], input.repoPath);
+
+  const url = input.url?.trim() || undefined;
+  const summary = url ? `Merged PR #${input.prNumber} (${url}).` : `Merged PR #${input.prNumber}.`;
+
+  return {
+    summary,
+    prNumber: input.prNumber,
+    url
   };
 }
