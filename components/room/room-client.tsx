@@ -3,7 +3,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ReviewSidebar } from "@/components/room/review-sidebar";
+import { TaskVisibility } from "@/components/room/task-visibility";
+import { applyOptimisticApproval } from "@/lib/room/review-state";
 import type { ProjectSnapshot } from "@/lib/types";
+
+type ApprovalActionInput = {
+  approvalRequestId: string;
+  action: "approve" | "changes";
+  note: string;
+};
+
+type RepoActionDraft = {
+  cleanupBranchName: string;
+  mergeBranchName: string;
+  prNumber: string;
+};
 
 async function readJson(response: Response) {
   const payload = await response.json();
@@ -23,11 +38,18 @@ export function RoomClient({
   currentUserEmail: string;
 }) {
   const queryClient = useQueryClient();
+  const snapshotQueryKey = ["project-snapshot", projectSlug] as const;
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [approvalNotes, setApprovalNotes] = useState<Record<string, string>>({});
+  const [repoActionDraft, setRepoActionDraft] = useState<RepoActionDraft>({
+    cleanupBranchName: "",
+    mergeBranchName: "",
+    prNumber: ""
+  });
 
   const query = useQuery<ProjectSnapshot>({
-    queryKey: ["project-snapshot", projectSlug],
+    queryKey: snapshotQueryKey,
     queryFn: async () => {
       const response = await fetch(`/api/projects/${projectSlug}/snapshot`, { cache: "no-store" });
       return readJson(response);
@@ -36,20 +58,25 @@ export function RoomClient({
     refetchInterval: 3000
   });
 
+  async function submitRoomText(value: string) {
+    const isCommand = value.trim().startsWith("/");
+    const response = await fetch(`/api/projects/${projectSlug}/${isCommand ? "commands" : "messages"}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: value })
+    });
+
+    return readJson(response);
+  }
+
   const postMutation = useMutation({
-    mutationFn: async (value: string) => {
-      const isCommand = value.trim().startsWith("/");
-      const response = await fetch(`/api/projects/${projectSlug}/${isCommand ? "commands" : "messages"}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: value })
-      });
-      return readJson(response);
+    mutationFn: submitRoomText,
+    onMutate: () => {
+      setError(null);
     },
     onSuccess: async () => {
       setText("");
-      setError(null);
-      await queryClient.invalidateQueries({ queryKey: ["project-snapshot", projectSlug] });
+      await queryClient.invalidateQueries({ queryKey: snapshotQueryKey });
     },
     onError: (mutationError: Error) => {
       setError(mutationError.message);
@@ -57,7 +84,7 @@ export function RoomClient({
   });
 
   const approvalMutation = useMutation({
-    mutationFn: async (input: { approvalRequestId: string; action: "approve" | "changes" }) => {
+    mutationFn: async (input: ApprovalActionInput) => {
       const response = await fetch(`/api/projects/${projectSlug}/approvals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -65,12 +92,87 @@ export function RoomClient({
       });
       return readJson(response);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["project-snapshot", projectSlug] });
+    onMutate: async (input) => {
+      setError(null);
+      await queryClient.cancelQueries({ queryKey: snapshotQueryKey });
+
+      const previousSnapshot = queryClient.getQueryData<ProjectSnapshot>(snapshotQueryKey);
+      if (previousSnapshot) {
+        queryClient.setQueryData(snapshotQueryKey, applyOptimisticApproval(previousSnapshot, input));
+      }
+
+      return { previousSnapshot };
+    },
+    onSuccess: async (_data, input) => {
+      setApprovalNotes((current) => {
+        const next = { ...current };
+        delete next[input.approvalRequestId];
+        return next;
+      });
+    },
+    onError: (mutationError: Error, _input, context) => {
+      if (context?.previousSnapshot) {
+        queryClient.setQueryData(snapshotQueryKey, context.previousSnapshot);
+      }
+      setError(mutationError.message);
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: snapshotQueryKey });
     }
   });
 
-  const snapshot = query.data;
+  const repoActionMutation = useMutation({
+    mutationFn: submitRoomText,
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: snapshotQueryKey });
+    },
+    onError: (mutationError: Error) => {
+      setError(mutationError.message);
+    }
+  });
+
+  const snapshot = query.data ?? initialSnapshot;
+
+  async function handleMerge() {
+    const prNumber = repoActionDraft.prNumber.trim();
+    const branchName = repoActionDraft.mergeBranchName.trim();
+    if (!prNumber) {
+      return;
+    }
+
+    const command = branchName ? `/merge ${prNumber} ${branchName}` : `/merge ${prNumber}`;
+
+    try {
+      await repoActionMutation.mutateAsync(command);
+      setRepoActionDraft((current) => ({
+        ...current,
+        prNumber: "",
+        mergeBranchName: ""
+      }));
+    } catch {
+      // Error state is handled by the mutation.
+    }
+  }
+
+  async function handleCleanup() {
+    const branchName = repoActionDraft.cleanupBranchName.trim();
+    if (!branchName) {
+      return;
+    }
+
+    try {
+      await repoActionMutation.mutateAsync(`/cleanup ${branchName}`);
+      setRepoActionDraft((current) => ({
+        ...current,
+        cleanupBranchName: ""
+      }));
+    } catch {
+      // Error state is handled by the mutation.
+    }
+  }
 
   return (
     <div className="shell">
@@ -176,87 +278,30 @@ export function RoomClient({
       </main>
 
       <aside className="panel rightbar stack">
-        <div>
-          <p className="section-title">Active TODOs</p>
-          <div className="stack">
-            {snapshot.todoItems.map((todo) => (
-              <div className="timeline-item" key={todo.id}>
-                <div className="row between">
-                  <strong>
-                    #{todo.number} {todo.title}
-                  </strong>
-                  <span className="badge">{todo.status}</span>
-                </div>
-                <div className="meta" style={{ marginTop: 8 }}>
-                  {todo.task}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p className="section-title">Approvals</p>
-          <div className="stack">
-            {snapshot.room?.approvals.map((approval) => (
-              <div className="timeline-item approval" key={approval.id}>
-                <div className="row between">
-                  <strong>{approval.summary}</strong>
-                  <span className="badge">{approval.status}</span>
-                </div>
-                <div className="meta" style={{ marginTop: 8 }}>
-                  {approval.nextActions}
-                </div>
-                {approval.status === "pending" ? (
-                  <div className="row" style={{ marginTop: 12 }}>
-                    <button
-                      className="button secondary"
-                      onClick={() => approvalMutation.mutate({ approvalRequestId: approval.id, action: "approve" })}
-                      type="button"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      className="button danger"
-                      onClick={() => approvalMutation.mutate({ approvalRequestId: approval.id, action: "changes" })}
-                      type="button"
-                    >
-                      Request changes
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p className="section-title">Reviewer Repo Actions</p>
-          <div className="timeline-item">
-            <div className="meta">Repository: {snapshot.workspace?.repoPath ?? "Not configured"}</div>
-            <div className="meta" style={{ marginTop: 8 }}>
-              Use `/merge 123 branch-name` after approval to merge a pull request and prune its branch.
-            </div>
-            <div className="meta" style={{ marginTop: 8 }}>
-              Use `/cleanup branch-name` to remove an already merged branch from the workspace and remote.
-            </div>
-          </div>
-        </div>
-        <div>
-          <p className="section-title">Recent Runs</p>
-          <div className="stack">
-            {snapshot.room?.runs.map((run) => (
-              <div className="timeline-item" key={run.id}>
-                <div className="row between">
-                  <strong>{run.participant.displayName}</strong>
-                  <span className="badge">{run.status}</span>
-                </div>
-                <div className="meta" style={{ marginTop: 8 }}>
-                  {run.todoItem ? `TODO #${run.todoItem.number} ${run.todoItem.title}` : "Unassigned run"}
-                </div>
-                <div style={{ marginTop: 8 }}>{run.summary ?? run.prompt}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <TaskVisibility snapshot={snapshot} />
+
+        <ReviewSidebar
+          approvalNotes={approvalNotes}
+          approvalPending={approvalMutation.isPending}
+          onApprovalAction={(input) => approvalMutation.mutate(input)}
+          onApprovalNoteChange={(approvalRequestId, value) => {
+            setApprovalNotes((current) => ({
+              ...current,
+              [approvalRequestId]: value
+            }));
+          }}
+          onCleanup={handleCleanup}
+          onMerge={handleMerge}
+          onRepoActionDraftChange={(field, value) => {
+            setRepoActionDraft((current) => ({
+              ...current,
+              [field]: value
+            }));
+          }}
+          repoActionDraft={repoActionDraft}
+          repoActionPending={repoActionMutation.isPending}
+          snapshot={snapshot}
+        />
       </aside>
     </div>
   );

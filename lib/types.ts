@@ -26,6 +26,8 @@ export type SnapshotApproval = {
   summary: string;
   nextActions: string;
   resolutionNote: string | null;
+  repoPrNumber: number | null;
+  repoBranchName: string | null;
   createdAt: string;
   todoItem?: { number: number; title: string } | null;
   run?: { id: string; status: string } | null;
@@ -94,4 +96,3 @@ export type ProjectSnapshot = {
     completedMilestones: number;
   };
 };
-

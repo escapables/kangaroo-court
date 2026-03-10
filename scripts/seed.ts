@@ -1,11 +1,78 @@
 import "dotenv/config";
 
-import { MessageKind, MilestoneStatus, ParticipantRole, PrismaClient, TodoStatus } from "@prisma/client";
+import { MessageKind, MilestoneStatus, ParticipantRole, PrismaClient, RunStatus, TodoStatus } from "@prisma/client";
 
 import { resolveSeedWorkspacePaths } from "../lib/config/workspace-paths";
 import { createPrismaClientOptions } from "../lib/db/prisma-options";
+import { readWorkflowSeedState } from "../lib/workflow-docs";
 
 const prisma = new PrismaClient(createPrismaClientOptions());
+
+async function resetWorkflowState(projectId: string) {
+  await prisma.message.deleteMany({ where: { projectId } });
+  await prisma.approvalRequest.deleteMany({ where: { projectId } });
+  await prisma.artifact.deleteMany({ where: { projectId } });
+  await prisma.run.deleteMany({ where: { projectId } });
+}
+
+async function seedLatestExecution(input: {
+  projectId: string;
+  roomId: string;
+  userId: string;
+  participantId: string;
+  todoItemId: string | null;
+}) {
+  const endedAt = new Date();
+  const startedAt = new Date(endedAt.getTime() - 90_000);
+  const createdAt = new Date(endedAt.getTime() - 120_000);
+
+  const run = await prisma.run.create({
+    data: {
+      projectId: input.projectId,
+      roomId: input.roomId,
+      participantId: input.participantId,
+      todoItemId: input.todoItemId,
+      status: RunStatus.completed,
+      prompt: "Summarize the completed v0.2 room state for local testing.",
+      summary: "Visibility layer is seeded and ready for local testing.",
+      createdAt,
+      startedAt,
+      endedAt
+    }
+  });
+
+  await prisma.artifact.create({
+    data: {
+      projectId: input.projectId,
+      runId: run.id,
+      label: "visibility-summary",
+      kind: "text",
+      value: "Current focus falls back to the last completed task, and the latest execution card has artifact context."
+    }
+  });
+
+  await prisma.message.create({
+    data: {
+      projectId: input.projectId,
+      roomId: input.roomId,
+      userId: input.userId,
+      kind: MessageKind.system,
+      content: "Seeded project synced to workflow docs. v0.2 is complete and v0.3 Local Automation is next.",
+      runId: run.id
+    }
+  });
+
+  await prisma.message.create({
+    data: {
+      projectId: input.projectId,
+      roomId: input.roomId,
+      participantId: input.participantId,
+      kind: MessageKind.log,
+      content: "visibility-summary artifact captured for the seeded local test run.",
+      runId: run.id
+    }
+  });
+}
 
 async function main() {
   const projectSlug = "default-project";
@@ -13,6 +80,7 @@ async function main() {
   const email = (process.env.DEV_USER_EMAIL ?? "operator@example.com").toLowerCase();
   const name = process.env.DEV_USER_NAME ?? "Local Operator";
   const workspacePaths = resolveSeedWorkspacePaths(process.env);
+  const workflowState = readWorkflowSeedState(process.cwd());
 
   const user = await prisma.user.upsert({
     where: { email },
@@ -125,46 +193,9 @@ async function main() {
     });
   }
 
-  const milestoneData = [
-    {
-      version: "v0.1",
-      title: "Initial Scaffold",
-      result: "One project boots locally with seeded room, task, and workflow state.",
-      codingTips: "Keep adapters dry-run first and split modules early.",
-      sortOrder: 1
-    },
-    {
-      version: "v0.2",
-      title: "Core Workflow",
-      result: "Approvals, reviewer responses, and richer room state.",
-      codingTips: "Reopen TODOs on denial and keep transitions explicit.",
-      sortOrder: 2
-    },
-    {
-      version: "v0.3",
-      title: "Local Automation",
-      result: "Real CLI adapters and artifact capture.",
-      codingTips: "Keep live execution gated behind env flags.",
-      sortOrder: 3
-    },
-    {
-      version: "v0.4",
-      title: "Operator UX",
-      result: "Filtering, search, and stronger settings UX.",
-      codingTips: "Optimize readability before adding density.",
-      sortOrder: 4
-    },
-    {
-      version: "v0.5",
-      title: "Multi-Agent Coordination",
-      result: "More participants, routing, and multi-room support.",
-      codingTips: "Preserve the same workflow semantics across rooms.",
-      sortOrder: 5
-    }
-  ];
-
-  for (const milestone of milestoneData) {
-    await prisma.milestone.upsert({
+  const milestoneIds = new Map<string, string>();
+  for (const milestone of workflowState.milestones) {
+    const record = await prisma.milestone.upsert({
       where: {
         projectId_version: {
           projectId: project.id,
@@ -173,7 +204,7 @@ async function main() {
       },
       update: {
         title: milestone.title,
-        status: MilestoneStatus.NOT_DONE,
+        status: milestone.status === "DONE" ? MilestoneStatus.DONE : MilestoneStatus.NOT_DONE,
         result: milestone.result,
         codingTips: milestone.codingTips,
         sortOrder: milestone.sortOrder
@@ -182,36 +213,26 @@ async function main() {
         projectId: project.id,
         title: milestone.title,
         version: milestone.version,
-        status: MilestoneStatus.NOT_DONE,
+        status: milestone.status === "DONE" ? MilestoneStatus.DONE : MilestoneStatus.NOT_DONE,
         result: milestone.result,
         codingTips: milestone.codingTips,
         sortOrder: milestone.sortOrder
       }
     });
+
+    milestoneIds.set(milestone.version, record.id);
   }
 
-  const firstMilestone = await prisma.milestone.findUniqueOrThrow({
-    where: { projectId_version: { projectId: project.id, version: "v0.1" } }
+  await prisma.milestone.deleteMany({
+    where: {
+      projectId: project.id,
+      version: {
+        notIn: workflowState.milestones.map((milestone) => milestone.version)
+      }
+    }
   });
 
-  const todoData = [
-    {
-      number: 1,
-      title: "Scaffold Foundation",
-      task: "Create the app, database, auth, seed data, docs tooling, and worker shell so the product boots locally.",
-      scope: "Build the repository config and Next.js application skeleton\nDefine the Prisma schema and seed the initial project state\nAdd docs tooling and template-derived workflow files",
-      doneWhen: "The scaffolded project structure exists and is internally consistent\nSetup, docs, and runtime commands are documented"
-    },
-    {
-      number: 2,
-      title: "Scaffold Core Workflow",
-      task: "Add the room UI, slash-command parsing, workflow records, approval state, and dry-run run execution so the template loop is visible end to end.",
-      scope: "Implement room snapshot APIs and timeline rendering\nImplement /pickup, /receive, /handoff, /approve, and /changes\nAdd the worker dry-run adapter and persisted run logs",
-      doneWhen: "The room shows timeline, tasks, approvals, and run state\nCommands create durable workflow transitions"
-    }
-  ];
-
-  for (const todo of todoData) {
+  for (const todo of workflowState.todos) {
     await prisma.todoItem.upsert({
       where: {
         projectId_number: {
@@ -220,45 +241,62 @@ async function main() {
         }
       },
       update: {
-        milestoneId: firstMilestone.id,
+        milestoneId: todo.milestoneVersion ? milestoneIds.get(todo.milestoneVersion) ?? null : null,
         title: todo.title,
         task: todo.task,
         scope: todo.scope,
         doneWhen: todo.doneWhen,
-        status: TodoStatus.open
+        status: todo.status === "done" ? TodoStatus.done : TodoStatus.open
       },
       create: {
         projectId: project.id,
-        milestoneId: firstMilestone.id,
+        milestoneId: todo.milestoneVersion ? milestoneIds.get(todo.milestoneVersion) ?? null : null,
         number: todo.number,
         title: todo.title,
         task: todo.task,
         scope: todo.scope,
         doneWhen: todo.doneWhen,
-        status: TodoStatus.open
+        status: todo.status === "done" ? TodoStatus.done : TodoStatus.open
       }
     });
   }
 
-  const existingMessage = await prisma.message.findFirst({
+  await prisma.todoItem.deleteMany({
     where: {
       projectId: project.id,
-      kind: MessageKind.system,
-      content: "Seeded project ready. Use /pickup to begin."
+      number: {
+        notIn: workflowState.todos.map((todo) => todo.number)
+      }
     }
   });
 
-  if (!existingMessage) {
-    await prisma.message.create({
-      data: {
-        projectId: project.id,
+  await resetWorkflowState(project.id);
+
+  const codingAgent = await prisma.participant.findUniqueOrThrow({
+    where: {
+      roomId_commandName: {
         roomId: room.id,
-        userId: user.id,
-        kind: MessageKind.system,
-        content: "Seeded project ready. Use /pickup to begin."
+        commandName: "coding_agent"
       }
-    });
-  }
+    }
+  });
+
+  const visibilityTodo = await prisma.todoItem.findUnique({
+    where: {
+      projectId_number: {
+        projectId: project.id,
+        number: 3
+      }
+    }
+  });
+
+  await seedLatestExecution({
+    projectId: project.id,
+    roomId: room.id,
+    userId: user.id,
+    participantId: codingAgent.id,
+    todoItemId: visibilityTodo?.id ?? null
+  });
 }
 
 main()
